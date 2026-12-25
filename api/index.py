@@ -10,27 +10,20 @@ api_key = os.getenv("OPENROUTER_API_KEY")
 app = Flask(__name__)
 CORS(app)
 
-# NOTE: This global list does NOT work well on serverless.
-# For production you should send the full conversation from the frontend.
-conversation = [
-    {
-        "role": "system",
-        "content": "You are a helpful customer support assistant. Be friendly, concise, and professional. Greet users warmly and help them with their questions."
-    }
-]
+@app.route("/")
+def home():
+    return "Backend is running"
 
 @app.route("/chat", methods=["POST"])
 def chat():
     data = request.get_json()
     user_message = data.get("message", "")
 
-    # Better approach for serverless:
-    # Let the frontend send the whole conversation history
-    messages = data.get("messages")   # optional – if frontend sends history
-    if not messages:
-        # fallback to old global list (not reliable on Vercel)
-        conversation.append({"role": "user", "content": user_message})
-        messages = conversation
+    # A new list for every request, so nothing is shared between users
+    messages = [
+        {"role": "system", "content": "You are a translator. Reply only with the translation."},
+        {"role": "user", "content": user_message}
+    ]
 
     response = requests.post(
         "https://openrouter.ai/api/v1/chat/completions",
@@ -45,18 +38,10 @@ def chat():
         timeout=25
     )
 
-    data = response.json()
+    result = response.json()
 
-    if "choices" not in data:
-        return jsonify({"error": data}), 500
+    if "choices" not in result:
+        return jsonify({"error": result}), 500
 
-    reply = data["choices"][0]["message"]["content"]
-
-    # only append if using the global list
-    if not data.get("messages"):
-        conversation.append({"role": "assistant", "content": reply})
-
+    reply = result["choices"][0]["message"]["content"]
     return jsonify({"reply": reply})
-
-# Vercel needs this
-app = app
